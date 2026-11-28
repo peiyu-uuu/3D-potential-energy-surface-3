@@ -1,0 +1,436 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>H + H2 Exchange Reaction | 3D PES Animation</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --blue: #58a6ff;
+      --orange: #f0883e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, sans-serif;
+    }
+    header { padding: 24px; border-bottom: 1px solid var(--border); }
+    main {
+      display: grid;
+      grid-template-columns: 1.55fr .85fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    .panel {
+      min-width: 0;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .panel-title { padding: 12px 16px; font-weight: bold; }
+    #pesPlot { height: 690px; }
+    #moleculeCanvas { height: 390px; }
+    .status, .controls { padding: 16px; }
+    .readout-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .readout {
+      padding: 10px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .readout small { display: block; color: var(--muted); }
+    .controls { grid-column: 1 / -1; }
+    .button-row { display: flex; gap: 8px; margin-bottom: 14px; }
+    button {
+      padding: 9px 16px;
+      color: white;
+      background: #21262d;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    button.primary { background: #1f6feb; }
+    .control-line {
+      display: grid;
+      grid-template-columns: 190px 1fr 85px;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    input[type=range] { width: 100%; accent-color: var(--blue); }
+    .legend { padding: 12px; line-height: 1.8; color: var(--muted); }
+    .error { color: #ffaaa5; padding: 12px; display: none; }
+    footer { padding: 20px; text-align: center; color: var(--muted); }
+    @media(max-width:950px) {
+      main { grid-template-columns: 1fr; }
+      .controls { grid-column: auto; }
+    }
+    @media(max-width:560px) {
+      .control-line { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>H<sub>A</sub> + H<sub>B</sub>–H<sub>C</sub> → H<sub>A</sub>–H<sub>B</sub> + H<sub>C</sub></h1>
+  <p>互動式三維位能曲面與氫原子交換反應動畫。</p>
+  <p>Interactive 3D Potential Energy Surface and Hydrogen Exchange Reaction.</p>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-title">3D Potential Energy Surface</div>
+    <div id="pesPlot"></div>
+    <div id="pesError" class="error"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">Molecular Motion / 分子運動</div>
+    <div id="moleculeCanvas"></div>
+    <div id="moleculeError" class="error"></div>
+    <div class="status">
+      <h3 id="reactionLabel">Reactant region</h3>
+      <div class="readout-grid">
+        <div class="readout"><small>A–B distance</small><strong id="rabValue">2.80 Å</strong></div>
+        <div class="readout"><small>B–C distance</small><strong id="rbcValue">0.74 Å</strong></div>
+        <div class="readout"><small>Relative energy</small><strong id="energyValue">0.00 eV</strong></div>
+        <div class="readout"><small>Reaction progress</small><strong id="progressValue">0%</strong></div>
+        <div class="readout"><small>A–B bond order</small><strong id="abBondValue">0.00</strong></div>
+        <div class="readout"><small>B–C bond order</small><strong id="bcBondValue">1.00</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel controls">
+    <div class="panel-title">Animation Controls / 動畫控制</div>
+    <div class="button-row">
+      <button id="playButton" class="primary">▶ Play</button>
+      <button id="pauseButton">⏸ Pause</button>
+      <button id="resetButton">↺ Reset</button>
+    </div>
+
+    <div class="control-line">
+      <label>Reaction coordinate</label>
+      <input id="progressSlider" type="range" min="0" max="1000" value="0">
+      <span id="sliderValue">0.0%</span>
+    </div>
+
+    <div class="control-line">
+      <label>Animation speed</label>
+      <input id="speedSlider" type="range" min="0.2" max="3" step="0.1" value="1">
+      <span id="speedValue">1.0×</span>
+    </div>
+
+    <div class="control-line">
+      <label>Vibration amplitude</label>
+      <input id="vibrationSlider" type="range" min="0" max="0.16" step="0.01" value="0.06">
+      <span id="vibrationValue">0.06 Å</span>
+    </div>
+
+    <div class="legend">
+      <strong>Animation interpretation</strong><br>
+      <span style="color:#f0883e">橘色 B–C 鍵</span>：逐漸減弱並斷裂。<br>
+      <span style="color:#58a6ff">藍色 A–B 鍵</span>：逐漸增強並形成。<br>
+      白色標記代表目前反應在 PES 上的位置。
+    </div>
+  </section>
+</main>
+
+<footer>
+  Educational analytic PES model; not an ab initio H3 calculation.
+</footer>
+
+<script>
+"use strict";
+
+const eq = 0.74;
+const far = 2.80;
+const transition = 1.55;
+
+function reactantEnergy(a,b) {
+  return 4.2*(b-eq)**2 + 0.16/(a+0.08)**4 + 0.025*(a-far)**2;
+}
+
+function productEnergy(a,b) {
+  return 4.2*(a-eq)**2 + 0.16/(b+0.08)**4 + 0.025*(b-far)**2;
+}
+
+function softMin(a,b) {
+  const m = Math.min(a,b);
+  return m - Math.log(Math.exp(-5*(a-m))+Math.exp(-5*(b-m)))/5;
+}
+
+function rawPotential(a,b) {
+  const valley = softMin(reactantEnergy(a,b),productEnergy(a,b));
+  const barrier = 0.70*Math.exp(-((a-transition)**2+(b-transition)**2)/0.20);
+  const repulsion = 0.22*Math.exp(-((a-0.55)**2+(b-0.55)**2)/0.055);
+  const threeBody = 0.42*Math.exp(-((a+b-1.20)**2)/0.09);
+  return valley + barrier + repulsion + threeBody;
+}
+
+const reference = rawPotential(far,eq);
+function energy(a,b) { return rawPotential(a,b)-reference; }
+
+const grid = Array.from({length:51},(_,i)=>0.65+i*2.5/50);
+const surface = grid.map(a=>grid.map(b=>energy(a,b)));
+
+const layout = {
+  paper_bgcolor:'#161b22',
+  plot_bgcolor:'#161b22',
+  font:{color:'#e6edf3'},
+  margin:{l:0,r:0,t:20,b:0},
+  scene:{
+    xaxis:{title:'rAB (Å)',range:[0.65,3.15]},
+    yaxis:{title:'rBC (Å)',range:[0.65,3.15]},
+    zaxis:{title:'Energy (eV)'},
+    camera:{eye:{x:1.55,y:1.55,z:1.15}}
+  }
+};
+
+const config = {responsive:true,displaylogo:false,scrollZoom:true};
+
+const pesData = [
+  {
+    type:'surface',
+    x:grid,y:grid,z:surface,
+    colorscale:'Viridis',
+    colorbar:{title:'Energy (eV)'}
+  },
+  {
+    type:'scatter3d',
+    mode:'markers',
+    x:[far],y:[eq],z:[energy(far,eq)],
+    marker:{size:7,color:'white'},
+    name:'Current state'
+  }
+];
+
+const moleculeLayout = {
+  ...layout,
+  scene:{
+    xaxis:{visible:false,range:[-3.4,3.4]},
+    yaxis:{visible:false,range:[-1.5,1.5]},
+    zaxis:{visible:false,range:[-1.5,1.5]},
+    aspectmode:'manual',
+    aspectratio:{x:2.5,y:1,z:1}
+  }
+};
+
+function sphere(x,color,name) {
+  return {
+    type:'scatter3d',mode:'markers+text',
+    x:[x],y:[0],z:[0],text:[name],
+    textposition:'top center',
+    marker:{size:19,color:color,line:{color:'white',width:1}}
+  };
+}
+
+function bond(x1,x2,color,width) {
+  return {
+    type:'scatter3d',mode:'lines',
+    x:[x1,x2],y:[0,0],z:[0,0],
+    line:{color,width}
+  };
+}
+
+const $ = id => document.getElementById(id);
+const progressSlider = $('progressSlider');
+const speedSlider = $('speedSlider');
+const vibrationSlider = $('vibrationSlider');
+
+let progress=0;
+let playing=false;
+let lastFrame=0;
+let moleculeReady=false;
+let pesReady=false;
+let lastMoleculeUpdate=0;
+let animationId=null;
+
+function smooth(t) {
+  return t*t*(3-2*t);
+}
+
+function stateAt(p,time=0) {
+  const t=smooth(p);
+  const vibration=Number(vibrationSlider.value)*Math.sin(time*7);
+  return {
+    rAB:far+(eq-far)*t+vibration*(1-t),
+    rBC:eq+(far-eq)*t-vibration*t
+  };
+}
+
+function updateMolecule(s,now) {
+  if(!moleculeReady)return;
+
+  const a=-s.rAB;
+  const c=s.rBC;
+  const v=Number(vibrationSlider.value)*0.35*Math.sin(now*0.006);
+
+  const traces=[
+    bond(a,0,'#58a6ff',8),
+    bond(0,c,'#f0883e',8),
+    sphere(a,'#58a6ff','H A'),
+    sphere(0,'#f4f7fb','H B'),
+    sphere(c,'#f0883e','H C')
+  ];
+
+  traces[2].y=[v];
+  traces[4].y=[-v];
+
+  Plotly.react('moleculeCanvas',traces,moleculeLayout,{
+    responsive:true,displayModeBar:false
+  });
+}
+
+function updateMarker(s) {
+  if(!pesReady)return;
+  Plotly.restyle('pesPlot',{
+    x:[[s.rAB]],
+    y:[[s.rBC]],
+    z:[[energy(s.rAB,s.rBC)]]
+  },[1]);
+}
+
+function render(now=performance.now()) {
+  const s=stateAt(progress,now/1000);
+  const e=energy(s.rAB,s.rBC);
+  const ab=1/(1+Math.exp(3.2*(s.rAB-1.15)));
+  const bc=1/(1+Math.exp(3.2*(s.rBC-1.15)));
+
+  $('rabValue').textContent=s.rAB.toFixed(2)+' Å';
+  $('rbcValue').textContent=s.rBC.toFixed(2)+' Å';
+  $('energyValue').textContent=e.toFixed(3)+' eV';
+  $('progressValue').textContent=(progress*100).toFixed(1)+'%';
+  $('abBondValue').textContent=ab.toFixed(2);
+  $('bcBondValue').textContent=bc.toFixed(2);
+  $('sliderValue').textContent=(progress*100).toFixed(1)+'%';
+  $('speedValue').textContent=Number(speedSlider.value).toFixed(1)+'×';
+  $('vibrationValue').textContent=Number(vibrationSlider.value).toFixed(2)+' Å';
+
+  $('reactionLabel').textContent =
+    progress<0.12?'Reactant region / 反應物區域':
+    progress<0.42?'Approach and bond reorganization / 接近與鍵結重組':
+    progress<0.62?'Transition region / 過渡區域':
+    progress<0.90?'Product formation / 生成物形成':
+    'Product region / 生成物區域';
+
+  updateMarker(s);
+
+  if(now-lastMoleculeUpdate>45) {
+    updateMolecule(s,now);
+    lastMoleculeUpdate=now;
+  }
+}
+
+function setProgress(p) {
+  progress=Math.max(0,Math.min(1,p));
+  progressSlider.value=Math.round(progress*1000);
+  render();
+}
+
+function animate(now) {
+  if(!playing)return;
+  if(!lastFrame)lastFrame=now;
+  const dt=Math.min((now-lastFrame)/1000,0.05);
+  lastFrame=now;
+
+  progress+=dt*0.16*Number(speedSlider.value);
+
+  if(progress>=1) {
+    progress=1;
+    pause();
+  }
+
+  progressSlider.value=Math.round(progress*1000);
+  render(now);
+
+  if(playing)animationId=requestAnimationFrame(animate);
+}
+
+function play() {
+  if(progress>=1)setProgress(0);
+  if(playing)return;
+  playing=true;
+  lastFrame=0;
+  $('playButton').textContent='▶ Playing';
+  animationId=requestAnimationFrame(animate);
+}
+
+function pause() {
+  playing=false;
+  lastFrame=0;
+  if(animationId)cancelAnimationFrame(animationId);
+  $('playButton').textContent='▶ Play';
+}
+
+$('playButton').addEventListener('click',play);
+$('pauseButton').addEventListener('click',pause);
+$('resetButton').addEventListener('click',()=>{
+  pause();
+  setProgress(0);
+});
+
+progressSlider.addEventListener('input',()=>{
+  pause();
+  setProgress(Number(progressSlider.value)/1000);
+});
+
+speedSlider.addEventListener('input',render);
+vibrationSlider.addEventListener('input',render);
+
+async function initialize() {
+  if(typeof Plotly==='undefined') {
+    $('pesError').textContent='Plotly.js 載入失敗，請檢查網路連線。';
+    $('pesError').style.display='block';
+    $('moleculeError').textContent='Plotly.js 載入失敗。';
+    $('moleculeError').style.display='block';
+    return;
+  }
+
+  try {
+    await Plotly.newPlot('pesPlot',pesData,layout,config);
+    pesReady=true;
+
+    const s=stateAt(0,0);
+    await Plotly.newPlot('moleculeCanvas',[
+      bond(-s.rAB,0,'#58a6ff',8),
+      bond(0,s.rBC,'#f0883e',8),
+      sphere(-s.rAB,'#58a6ff','H A'),
+      sphere(0,'#f4f7fb','H B'),
+      sphere(s.rBC,'#f0883e','H C')
+    ],moleculeLayout,{responsive:true,displayModeBar:false});
+
+    moleculeReady=true;
+    render();
+  } catch(error) {
+    console.error(error);
+    $('pesError').textContent='圖形初始化失敗：'+error.message;
+    $('pesError').style.display='block';
+  }
+}
+
+window.addEventListener('resize',()=>{
+  if(pesReady)Plotly.Plots.resize('pesPlot');
+  if(moleculeReady)Plotly.Plots.resize('moleculeCanvas');
+});
+
+initialize();
+</script>
+</body>
+</html>
